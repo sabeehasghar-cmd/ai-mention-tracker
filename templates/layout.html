@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AI Mention Tracker{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            DEFAULT: '#4361ee',
+                            dark: '#3651d4',
+                            sidebar: '#1a1a2e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        <!-- Dark Sidebar -->
+        <aside class="sidebar-dark text-slate-100 w-full lg:w-64 lg:min-h-screen flex-shrink-0 flex flex-col justify-between">
+            <div>
+                <div class="px-6 py-5 border-b border-white/10 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg accent-bg flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                        ✦
+                    </div>
+                    <div>
+                        <a href="{{ url_for('index') }}" class="font-semibold text-base tracking-tight text-white block">
+                            AI Mention Tracker
+                        </a>
+                        <span class="text-xs text-slate-400">GEO &amp; LLM Visibility</span>
+                    </div>
+                </div>
+
+                <nav class="p-4 space-y-1.5">
+                    <a href="{{ url_for('index') }}"
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'setup' %}bg-[#4361ee] text-white{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">
+                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        New Tracker Run
+                    </a>
+
+                    <a href="{{ url_for('dashboard_latest') }}"
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'dashboard' %}bg-[#4361ee] text-white{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">
+                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                        Latest Dashboard
+                    </a>
+                </nav>
+
+                {% if recent_runs %}
+                <div class="px-4 pt-4 pb-2">
+                    <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                        Recent Runs
+                    </p>
+                    <div class="space-y-1 max-h-64 overflow-y-auto">
+                        {% for r in recent_runs[:8] %}
+                        <a href="{{ url_for('dashboard_view', run_id=r.id) }}"
+                           class="block px-3 py-2 rounded-lg text-xs transition-colors {% if run is defined and run.id == r.id %}bg-white/15 text-white{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">
+                            <div class="font-medium truncate">{{ r.brand_name }}</div>
+                            <div class="text-[11px] text-slate-400 truncate">{{ r.brand_domain }} &middot; {{ r.run_date[:10] }}</div>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="p-4 border-t border-white/10 text-xs text-slate-400">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                    <span>Local SQLite Storage</span>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Credentials stay in session memory and are never written to disk.
+                </p>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
+                {% block content %}{% endblock %}
+            </main>
+
+            <footer class="border-t border-slate-200 bg-white px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+                <span>AI Mention Tracker &mdash; Powered by DataForSEO AI Optimization &amp; SERP AI Mode APIs</span>
+                <span>Platforms: Google AI Mode &middot; ChatGPT &middot; Perplexity &middot; Gemini &middot; Claude</span>
+            </footer>
+        </div>
+    </div>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

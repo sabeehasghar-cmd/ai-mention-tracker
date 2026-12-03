@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ run.brand_name }} — AI Mention Tracking Report — {{ run.run_date[:10] }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .card-surface { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+        mark.brand-highlight { background-color: #fef08a; color: #0f172a; padding: 0 2px; border-radius: 2px; font-weight: 600; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased p-6 md:p-10">
+    <div class="max-w-6xl mx-auto space-y-6">
+        <!-- Report Header -->
+        <header class="rounded-xl bg-[#1a1a2e] text-white p-6 md:p-8 shadow-sm">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-indigo-300 mb-1">AI Mention Tracking Report</p>
+                    <h1 class="text-2xl md:text-3xl font-bold tracking-tight">
+                        {{ run.brand_name }} &mdash; AI Mention Tracking Report &mdash; {{ run.run_date[:10] }}
+                    </h1>
+                    <p class="text-sm text-slate-300 mt-1.5">
+                        Domain: {{ run.brand_domain }} &middot; Country: {{ run.country }} &middot; Language: {{ run.language }} &middot; Run #{{ run.id }} ({{ run.run_date }} UTC)
+                    </p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Executive Summary -->
+        <section class="card-surface p-6">
+            <h2 class="text-lg font-semibold text-slate-900 mb-3">Summary</h2>
+            <ul class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-slate-700">
+                <li class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <span class="font-semibold text-slate-900">Total keywords tracked:</span> {{ summary.total_keywords }}
+                </li>
+                <li class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <span class="font-semibold text-slate-900">Platforms checked:</span> {{ summary.platforms_checked | join(', ') }}
+                </li>
+                <li class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <span class="font-semibold text-slate-900">Brand visibility:</span>
+                    Brand mentioned in {{ summary.brand_mentions }} out of {{ summary.total_checks }} total checks ({{ summary.mention_rate }}%)
+                </li>
+                <li class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <span class="font-semibold text-slate-900">Top competitor:</span>
+                    {% if summary.top_competitor %}
+                        {{ summary.top_competitor.domain }} with {{ summary.top_competitor.total_mentions }} mentions
+                    {% else %}
+                        No competitors included in this run
+                    {% endif %}
+                </li>
+            </ul>
+        </section>
+
+        <!-- Heatmap -->
+        <section class="card-surface p-6">
+            <h2 class="text-lg font-semibold text-slate-900 mb-4">1. Mention Heatmap (Keyword &times; Platform)</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 bg-slate-50">
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Keyword</th>
+                            {% for p_key, p_label in platforms %}
+                            <th class="text-center py-3 px-3 font-semibold text-slate-700">{{ p_label }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for row in heatmap_rows %}
+                        <tr>
+                            <td class="py-3 px-4 font-medium text-slate-900">{{ row.keyword }}</td>
+                            {% for cell in row.cells %}
+                            <td class="py-2 px-2 text-center">
+                                {% if cell.mentioned is sameas true %}
+                                <span class="inline-block w-full rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 py-1.5 px-2 font-semibold text-xs">
+                                    &#10003; {% if cell.mention_position %}Pos {{ cell.mention_position }}{% else %}Yes{% endif %}
+                                </span>
+                                {% elif cell.mentioned is sameas false %}
+                                <span class="inline-block w-full rounded-lg bg-rose-100 text-rose-800 border border-rose-200 py-1.5 px-2 font-medium text-xs">
+                                    &times; No
+                                </span>
+                                {% else %}
+                                <span class="inline-block w-full rounded-lg bg-slate-100 text-slate-500 border border-slate-200 py-1.5 px-2 font-medium text-xs">
+                                    &#9888; No Data
+                                </span>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <section class="card-surface p-6">
+                <h2 class="text-lg font-semibold text-slate-900 mb-3">2. Competitor Share of Voice</h2>
+                {% if has_competitors %}
+                <div class="h-72"><canvas id="sovChart"></canvas></div>
+                {% else %}
+                <p class="text-sm text-slate-500 py-12 text-center">Add competitors in your next run to see share-of-voice comparison.</p>
+                {% endif %}
+            </section>
+
+            <section class="card-surface p-6">
+                <h2 class="text-lg font-semibold text-slate-900 mb-3">3. Platform Breakdown</h2>
+                <div class="h-72"><canvas id="platformChart"></canvas></div>
+            </section>
+
+            <section class="card-surface p-6">
+                <h2 class="text-lg font-semibold text-slate-900 mb-3">4. Trend Over Time</h2>
+                {% if has_trend %}
+                <div class="h-72"><canvas id="trendChart"></canvas></div>
+                {% else %}
+                <p class="text-sm text-slate-500 py-12 text-center">Run the tracker again next week to see trends over time.</p>
+                {% endif %}
+            </section>
+
+            <section class="card-surface p-6">
+                <h2 class="text-lg font-semibold text-slate-900 mb-3">5. Top Mentioned Domains</h2>
+                {% if top_domains %}
+                <div class="h-72"><canvas id="topDomainsChart"></canvas></div>
+                {% else %}
+                <p class="text-sm text-slate-500 py-12 text-center">No domain mentions detected.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- Sources Cited -->
+        <section class="card-surface p-6">
+            <h2 class="text-lg font-semibold text-slate-900 mb-4">Sources Being Cited</h2>
+            {% if cited_rows %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 bg-slate-50">
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Keyword</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Platform</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Source URLs Cited</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for row in cited_rows %}
+                        <tr class="{% if row.has_brand_source %}bg-emerald-50/60{% endif %}">
+                            <td class="py-3 px-4 font-medium text-slate-900 align-top">{{ row.keyword }}</td>
+                            <td class="py-3 px-4 text-slate-700 align-top">{{ row.platform_label }}</td>
+                            <td class="py-3 px-4 align-top">
+                                <ul class="space-y-1 text-xs">
+                                    {% for u in row.urls %}
+                                    <li class="break-all">
+                                        <a href="{{ u.url }}" target="_blank" rel="noopener noreferrer"
+                                           class="{% if u.is_brand %}font-semibold text-emerald-700 bg-emerald-100 px-1 py-0.5 rounded{% else %}text-[#4361ee] underline{% endif %}">
+                                            {{ u.url }}
+                                        </a>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-sm text-slate-500 italic">No cited source URLs were returned in this run.</p>
+            {% endif %}
+        </section>
+
+        <!-- Full AI Responses -->
+        <section class="card-surface p-6 space-y-4">
+            <h2 class="text-lg font-semibold text-slate-900">Full AI Responses</h2>
+            {% for item in responses_by_keyword %}
+            <details class="border border-slate-200 rounded-xl bg-white overflow-hidden" {% if loop.first %}open{% endif %}>
+                <summary class="px-5 py-3.5 font-semibold text-sm text-slate-900 bg-slate-50 cursor-pointer flex items-center justify-between">
+                    <span>{{ item.keyword }} ({{ item.mention_count }} / {{ platforms | length }} mentions)</span>
+                </summary>
+                <div class="p-4 space-y-3">
+                    {% for p in item.platforms %}
+                    <div class="border border-slate-200 rounded-lg p-3.5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-semibold text-xs text-slate-900">{{ p.platform_label }}</span>
+                            {% if p.mentioned is sameas true %}
+                            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">&#10003; Mentioned{% if p.mention_position %} (Line {{ p.mention_position }}){% endif %}</span>
+                            {% elif p.mentioned is sameas false %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">Not Mentioned</span>
+                            {% else %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">No Data</span>
+                            {% endif %}
+                        </div>
+                        {% if p.text %}
+                        <div class="ai-response-text text-xs text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded p-3">{{ p.text }}</div>
+                        {% else %}
+                        <p class="text-xs text-slate-400 italic">No response text returned.</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endfor %}
+        </section>
+    </div>
+
+    <script>
+    (function () {
+        const payload = {{ chart_payload | tojson }};
+        const highlightTerms = {{ highlight_terms | tojson }};
+
+        if (document.getElementById('sovChart') && payload.has_competitors) {
+            new Chart(document.getElementById('sovChart'), {
+                type: 'bar',
+                data: {
+                    labels: payload.sov.labels,
+                    datasets: [{
+                        label: 'Mentions',
+                        data: payload.sov.counts,
+                        backgroundColor: payload.sov.is_brand.map(b => b ? '#4361ee' : '#94a3b8'),
+                        borderRadius: 6
+                    }]
+                },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        if (document.getElementById('platformChart')) {
+            new Chart(document.getElementById('platformChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: payload.platform.labels,
+                    datasets: [{
+                        data: payload.platform.counts,
+                        backgroundColor: ['#4361ee', '#10b981', '#06b6d4', '#f59e0b', '#8b5cf6']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        if (document.getElementById('trendChart') && payload.has_trend) {
+            const palette = ['#4361ee', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
+            new Chart(document.getElementById('trendChart'), {
+                type: 'line',
+                data: {
+                    labels: payload.trend.labels,
+                    datasets: payload.trend.datasets.map((ds, idx) => ({
+                        label: ds.label,
+                        data: ds.data,
+                        borderColor: ds.is_brand ? '#4361ee' : palette[(idx + 1) % palette.length],
+                        borderWidth: ds.is_brand ? 3 : 2,
+                        tension: 0.25,
+                        fill: false
+                    }))
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        if (document.getElementById('topDomainsChart') && payload.top_domains.labels.length > 0) {
+            new Chart(document.getElementById('topDomainsChart'), {
+                type: 'bar',
+                data: {
+                    labels: payload.top_domains.labels,
+                    datasets: [{
+                        label: 'Responses Mentioning Domain',
+                        data: payload.top_domains.counts,
+                        backgroundColor: payload.top_domains.is_brand.map(b => b ? '#4361ee' : '#cbd5e1'),
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const terms = [...new Set(highlightTerms.map(t => (t || '').trim()).filter(Boolean))].sort((a,b) => b.length - a.length);
+        if (terms.length > 0) {
+            const rx = new RegExp(`(${terms.map(escRx).join('|')})`, 'gi');
+            document.querySelectorAll('.ai-response-text').forEach(el => {
+                el.innerHTML = esc(el.textContent || '').replace(rx, '<mark class="brand-highlight">$1</mark>');
+            });
+        }
+    })();
+    </script>
+</body>
+</html>

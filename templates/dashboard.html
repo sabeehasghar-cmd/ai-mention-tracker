@@ -1,0 +1,532 @@
+{% extends "layout.html" %}
+{% block title %}{{ run.brand_name }} — Dashboard — AI Mention Tracker{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="card-surface p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">{{ run.brand_name }}</h1>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#4361ee]/10 text-[#4361ee]">
+                    {{ run.brand_domain }}
+                </span>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                    {{ run.country }} &middot; {{ run.language }}
+                </span>
+            </div>
+            <p class="text-sm text-slate-500 mt-1">
+                Run #{{ run.id }} &middot; {{ run.run_date }} UTC
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+            {% if all_runs | length > 1 %}
+            <select id="run-selector"
+                    onchange="if(this.value) window.location.href=this.value;"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30">
+                {% for r in all_runs %}
+                <option value="{{ url_for('dashboard_view', run_id=r.id) }}" {% if r.id == run.id %}selected{% endif %}>
+                    Run #{{ r.id }} &mdash; {{ r.brand_name }} ({{ r.run_date[:10] }})
+                </option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            <a href="{{ url_for('index') }}"
+               class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                Run Again
+            </a>
+
+            <a href="{{ url_for('download_report', run_id=run.id) }}"
+               class="inline-flex items-center gap-2 rounded-lg accent-bg px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                Download Report
+            </a>
+        </div>
+    </div>
+
+    <!-- KPI Summary Row -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="card-surface p-5">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Keywords Tracked</p>
+            <p class="text-3xl font-bold text-slate-900 mt-1">{{ summary.total_keywords }}</p>
+            <p class="text-xs text-slate-500 mt-1">{{ summary.total_checks }} total platform checks</p>
+        </div>
+
+        <div class="card-surface p-5">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Brand Mentions</p>
+            <p class="text-3xl font-bold text-emerald-600 mt-1">{{ summary.brand_mentions }}</p>
+            <p class="text-xs text-slate-500 mt-1">out of {{ summary.total_checks }} checks ({{ summary.mention_rate }}%)</p>
+        </div>
+
+        <div class="card-surface p-5">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Mention Rate</p>
+            <p class="text-3xl font-bold accent-text mt-1">{{ summary.mention_rate }}%</p>
+            <p class="text-xs text-slate-500 mt-1">Across 5 AI platforms</p>
+        </div>
+
+        <div class="card-surface p-5">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Top Competitor</p>
+            {% if summary.top_competitor %}
+            <p class="text-xl font-bold text-slate-900 mt-1 truncate" title="{{ summary.top_competitor.domain }}">
+                {{ summary.top_competitor.domain }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">{{ summary.top_competitor.total_mentions }} mentions ({{ summary.top_competitor.share_of_voice }}%)</p>
+            {% else %}
+            <p class="text-lg font-semibold text-slate-400 mt-1">None tracked</p>
+            <p class="text-xs text-slate-500 mt-1">Add competitors in your next run</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Chart 1: Mention Heatmap -->
+    <section class="card-surface p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-900">1. Mention Heatmap (Keyword &times; Platform)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Shows whether your brand was mentioned and its first line position in each response.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span> Mentioned</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500 inline-block"></span> Not Mentioned</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-300 inline-block"></span> Error / No Data</span>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50">
+                        <th class="text-left py-3 px-4 font-semibold text-slate-700 min-w-[200px]">Keyword</th>
+                        {% for p_key, p_label in platforms %}
+                        <th class="text-center py-3 px-3 font-semibold text-slate-700 min-w-[120px]">{{ p_label }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in heatmap_rows %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 px-4 font-medium text-slate-900">{{ row.keyword }}</td>
+                        {% for cell in row.cells %}
+                        <td class="py-2 px-2 text-center">
+                            {% if cell.mentioned is sameas true %}
+                            <div class="rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 py-2 px-2 font-semibold text-xs">
+                                &#10003; {% if cell.mention_position %}Pos {{ cell.mention_position }}{% else %}Yes{% endif %}
+                            </div>
+                            {% elif cell.mentioned is sameas false %}
+                            <div class="rounded-lg bg-rose-100 text-rose-800 border border-rose-200 py-2 px-2 font-medium text-xs">
+                                &times; No
+                            </div>
+                            {% else %}
+                            <div class="rounded-lg bg-slate-100 text-slate-500 border border-slate-200 py-2 px-2 font-medium text-xs inline-flex items-center justify-center gap-1 w-full" title="API error or no data returned">
+                                <span>&#9888;</span>
+                                <span>No Data</span>
+                            </div>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Charts 2 & 3 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 2: Competitor Share of Voice -->
+        <section class="card-surface p-6 flex flex-col">
+            <h2 class="text-lg font-semibold text-slate-900">2. Competitor Share of Voice</h2>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Total AI responses mentioning each domain across all checks.</p>
+
+            {% if has_competitors %}
+            <div class="relative flex-1 min-h-[280px]">
+                <div class="chart-skeleton absolute inset-0 rounded-lg skeleton-shimmer"></div>
+                <canvas id="sovChart"></canvas>
+            </div>
+            {% else %}
+            <div class="flex-1 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <p class="text-sm text-slate-600 max-w-xs">
+                    Add competitors in your next run to see share-of-voice comparison.
+                </p>
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- Chart 3: Platform Breakdown -->
+        <section class="card-surface p-6 flex flex-col">
+            <h2 class="text-lg font-semibold text-slate-900">3. Platform Breakdown</h2>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Keywords where {{ run.brand_name }} was mentioned per AI platform.</p>
+            <div class="relative flex-1 min-h-[280px]">
+                <div class="chart-skeleton absolute inset-0 rounded-lg skeleton-shimmer"></div>
+                <canvas id="platformChart"></canvas>
+            </div>
+        </section>
+    </div>
+
+    <!-- Charts 4 & 5 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 4: Trend Over Time -->
+        <section class="card-surface p-6 flex flex-col">
+            <h2 class="text-lg font-semibold text-slate-900">4. Trend Over Time</h2>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Historical total mention counts across saved runs.</p>
+
+            {% if has_trend %}
+            <div class="relative flex-1 min-h-[280px]">
+                <div class="chart-skeleton absolute inset-0 rounded-lg skeleton-shimmer"></div>
+                <canvas id="trendChart"></canvas>
+            </div>
+            {% else %}
+            <div class="flex-1 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <p class="text-sm text-slate-600 max-w-xs">
+                    Run the tracker again next week to see trends over time.
+                </p>
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- Chart 5: Top Mentioned Domains -->
+        <section class="card-surface p-6 flex flex-col">
+            <h2 class="text-lg font-semibold text-slate-900">5. Top Mentioned Domains</h2>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Most frequently cited or mentioned domains across all collected AI responses.</p>
+
+            {% if top_domains %}
+            <div class="relative flex-1 min-h-[280px]">
+                <div class="chart-skeleton absolute inset-0 rounded-lg skeleton-shimmer"></div>
+                <canvas id="topDomainsChart"></canvas>
+            </div>
+            {% else %}
+            <div class="flex-1 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <p class="text-sm text-slate-600">No domain mentions detected in the collected responses.</p>
+            </div>
+            {% endif %}
+        </section>
+    </div>
+
+    <!-- Table: Full AI Responses (Expandable Accordion) -->
+    <section class="card-surface p-6">
+        <div class="mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Full AI Responses</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Click any keyword row to inspect full responses. Occurrences of your brand name or domain are highlighted in yellow.</p>
+        </div>
+
+        <div class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+            {% for item in responses_by_keyword %}
+            <div class="accordion-item bg-white">
+                <button type="button"
+                        class="accordion-toggle w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50 transition-colors"
+                        aria-expanded="false">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="font-semibold text-sm text-slate-900 truncate">{{ item.keyword }}</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {% if item.mention_count > 0 %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}">
+                            {{ item.mention_count }} / {{ platforms | length }} mentions
+                        </span>
+                    </div>
+                    <svg class="accordion-chevron w-4 h-4 text-slate-400 transition-transform duration-200 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+
+                <div class="accordion-panel hidden border-t border-slate-100 bg-slate-50/60 p-5 space-y-4">
+                    {% for p in item.platforms %}
+                    <div class="rounded-lg border border-slate-200 bg-white p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <span class="font-semibold text-sm text-slate-900">{{ p.platform_label }}</span>
+                            {% if p.mentioned is sameas true %}
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                &#10003; Mentioned{% if p.mention_position %} (Line {{ p.mention_position }}){% endif %}
+                            </span>
+                            {% elif p.mentioned is sameas false %}
+                            <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                Not Mentioned
+                            </span>
+                            {% else %}
+                            <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                &#9888; No Data / Error
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% if p.text %}
+                        <div class="ai-response-text text-xs sm:text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-lg p-3.5 border border-slate-100 max-h-72 overflow-y-auto">{{ p.text }}</div>
+                        {% else %}
+                        <p class="text-xs text-slate-400 italic">No response text returned for this check.</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Table: Sources Being Cited -->
+    <section class="card-surface p-6">
+        <div class="mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Sources Being Cited</h2>
+            <p class="text-xs text-slate-500 mt-0.5">URLs cited by AI platforms. Rows or URLs from {{ run.brand_domain }} are highlighted.</p>
+        </div>
+
+        {% if cited_rows %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50">
+                        <th class="text-left py-3 px-4 font-semibold text-slate-700">Keyword</th>
+                        <th class="text-left py-3 px-4 font-semibold text-slate-700">Platform</th>
+                        <th class="text-left py-3 px-4 font-semibold text-slate-700">Source URLs Cited</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in cited_rows %}
+                    <tr class="{% if row.has_brand_source %}bg-emerald-50/60{% else %}hover:bg-slate-50{% endif %}">
+                        <td class="py-3 px-4 font-medium text-slate-900 align-top whitespace-nowrap">
+                            {{ row.keyword }}
+                            {% if row.has_brand_source %}
+                            <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                                Brand Cited
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-slate-700 align-top whitespace-nowrap">{{ row.platform_label }}</td>
+                        <td class="py-3 px-4 align-top">
+                            <ul class="space-y-1">
+                                {% for u in row.urls %}
+                                <li class="break-all text-xs">
+                                    <a href="{{ u.url }}" target="_blank" rel="noopener noreferrer"
+                                       class="{% if u.is_brand %}font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded{% else %}text-[#4361ee] hover:underline{% endif %}">
+                                        {{ u.url }}
+                                    </a>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-sm text-slate-500 italic">No cited source URLs were returned in this run.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const payload = {{ chart_payload | tojson }};
+    const highlightTerms = {{ highlight_terms | tojson }};
+
+    // Hide chart skeletons once Chart.js mounts
+    function hideSkeletonFor(canvasId) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const sk = canvas.parentElement.querySelector('.chart-skeleton');
+        if (sk) sk.classList.add('hidden');
+    }
+
+    // Plugin to draw exact counts at end of horizontal bars
+    const barValueLabelPlugin = {
+        id: 'barValueLabels',
+        afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            chart.data.datasets.forEach((dataset, i) => {
+                const meta = chart.getDatasetMeta(i);
+                meta.data.forEach((bar, index) => {
+                    const value = dataset.data[index];
+                    ctx.save();
+                    ctx.fillStyle = '#1e293b';
+                    ctx.font = '600 12px Inter, sans-serif';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(` ${value}`, bar.x + 6, bar.y);
+                    ctx.restore();
+                });
+            });
+        }
+    };
+
+    // Chart 2: Competitor Share of Voice
+    const sovEl = document.getElementById('sovChart');
+    if (sovEl && payload.has_competitors) {
+        new Chart(sovEl, {
+            type: 'bar',
+            data: {
+                labels: payload.sov.labels,
+                datasets: [{
+                    label: 'Mentions',
+                    data: payload.sov.counts,
+                    backgroundColor: payload.sov.is_brand.map(b => b ? '#4361ee' : '#94a3b8'),
+                    borderRadius: 6,
+                    barThickness: 24,
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { right: 32 } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const pct = payload.sov.percentages[ctx.dataIndex];
+                                return ` ${ctx.raw} mentions (${pct}% share of voice)`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 },
+                        grid: { color: '#f1f5f9' }
+                    },
+                    y: {
+                        grid: { display: false }
+                    }
+                }
+            },
+            plugins: [barValueLabelPlugin]
+        });
+        hideSkeletonFor('sovChart');
+    }
+
+    // Chart 3: Platform Breakdown
+    const platformEl = document.getElementById('platformChart');
+    if (platformEl) {
+        new Chart(platformEl, {
+            type: 'doughnut',
+            data: {
+                labels: payload.platform.labels,
+                datasets: [{
+                    data: payload.platform.counts,
+                    backgroundColor: ['#4361ee', '#10b981', '#06b6d4', '#f59e0b', '#8b5cf6'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff',
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                const pct = total > 0 ? ((ctx.raw / total) * 100).toFixed(1) : '0.0';
+                                return ` ${ctx.label}: ${ctx.raw} (${pct}%)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        hideSkeletonFor('platformChart');
+    }
+
+    // Chart 4: Trend Over Time
+    const trendEl = document.getElementById('trendChart');
+    if (trendEl && payload.has_trend) {
+        const palette = ['#4361ee', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+        new Chart(trendEl, {
+            type: 'line',
+            data: {
+                labels: payload.trend.labels,
+                datasets: payload.trend.datasets.map((ds, idx) => ({
+                    label: ds.label,
+                    data: ds.data,
+                    borderColor: ds.is_brand ? '#4361ee' : palette[(idx + 1) % palette.length],
+                    backgroundColor: ds.is_brand ? '#4361ee' : palette[(idx + 1) % palette.length],
+                    borderWidth: ds.is_brand ? 3 : 2,
+                    tension: 0.25,
+                    fill: false,
+                    pointRadius: 4,
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+        hideSkeletonFor('trendChart');
+    }
+
+    // Chart 5: Top Mentioned Domains
+    const topEl = document.getElementById('topDomainsChart');
+    if (topEl && payload.top_domains.labels.length > 0) {
+        new Chart(topEl, {
+            type: 'bar',
+            data: {
+                labels: payload.top_domains.labels,
+                datasets: [{
+                    label: 'Responses Mentioning Domain',
+                    data: payload.top_domains.counts,
+                    backgroundColor: payload.top_domains.is_brand.map(b => b ? '#4361ee' : '#cbd5e1'),
+                    borderRadius: 6,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+        hideSkeletonFor('topDomainsChart');
+    }
+
+    // Accordion expand/collapse
+    document.querySelectorAll('.accordion-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const item = btn.closest('.accordion-item');
+            const panel = item.querySelector('.accordion-panel');
+            const chevron = btn.querySelector('.accordion-chevron');
+            const isOpen = !panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', isOpen);
+            btn.setAttribute('aria-expanded', String(!isOpen));
+            chevron.classList.toggle('rotate-180', !isOpen);
+        });
+    });
+
+    // Safe yellow highlighting of brand name/domain inside AI responses
+    function escapeHtml(text) {
+        return text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function escapeRegex(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    const validTerms = [...new Set(highlightTerms.map(t => (t || '').trim()).filter(Boolean))]
+        .sort((a, b) => b.length - a.length);
+
+    if (validTerms.length > 0) {
+        const pattern = new RegExp(`(${validTerms.map(escapeRegex).join('|')})`, 'gi');
+        document.querySelectorAll('.ai-response-text').forEach(el => {
+            const escaped = escapeHtml(el.textContent || '');
+            el.innerHTML = escaped.replace(pattern, '<mark class="brand-highlight">$1</mark>');
+        });
+    }
+})();
+</script>
+{% endblock %}

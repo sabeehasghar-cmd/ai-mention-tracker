@@ -1,0 +1,230 @@
+{% extends "layout.html" %}
+{% block title %}Running Tracker — AI Mention Tracker{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text mb-1">
+                <span class="w-2 h-2 rounded-full bg-[#4361ee] animate-ping"></span>
+                Live Tracking Run
+            </span>
+            <h1 class="text-2xl font-bold text-slate-900">
+                Checking mentions for {{ config.brand_name }} ({{ config.brand_domain }})
+            </h1>
+            <p class="text-sm text-slate-500 mt-1">
+                {{ config.keywords | length }} keyword{{ '' if (config.keywords | length) == 1 else 's' }} &times; 5 AI platforms &middot; {{ config.country }} ({{ config.language }})
+            </p>
+        </div>
+
+        <button id="cancel-btn" type="button"
+                class="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors self-start sm:self-auto">
+            Cancel Run
+        </button>
+    </div>
+
+    <!-- Progress Card -->
+    <section class="card-surface p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span id="progress-status" class="font-medium text-slate-800">
+                Initializing DataForSEO stream...
+            </span>
+            <span id="progress-counter" class="font-semibold accent-text">
+                0 / {{ total_calls }} (0%)
+            </span>
+        </div>
+
+        <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="progress-bar"
+                 class="h-full accent-bg rounded-full transition-all duration-300"
+                 style="width: 0%;"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span id="eta-label">Estimated time remaining: calculating...</span>
+            <span>Each platform call typically takes 5&ndash;60 seconds</span>
+        </div>
+    </section>
+
+    <!-- Live Log -->
+    <section class="card-surface overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-800">Live Activity Log</h2>
+            <span class="text-xs text-slate-500">Streaming via SSE</span>
+        </div>
+        <div id="live-log"
+             class="log-scroll bg-slate-900 text-slate-100 font-mono text-xs sm:text-sm p-5 h-96 overflow-y-auto space-y-2 leading-relaxed">
+            <div class="text-slate-400">Connecting to tracker stream...</div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const progressBar = document.getElementById('progress-bar');
+    const progressCounter = document.getElementById('progress-counter');
+    const progressStatus = document.getElementById('progress-status');
+    const etaLabel = document.getElementById('eta-label');
+    const liveLog = document.getElementById('live-log');
+    const cancelBtn = document.getElementById('cancel-btn');
+
+    let currentRunId = null;
+    let isFinished = false;
+    const stepRows = new Map();
+
+    function formatEta(seconds) {
+        if (seconds === null || seconds === undefined) return 'calculating...';
+        if (seconds <= 0) return 'almost done';
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        if (mins > 0) return `~${mins}m ${secs}s remaining`;
+        return `~${secs}s remaining`;
+    }
+
+    function appendLogLine(text, className) {
+        const div = document.createElement('div');
+        div.className = className || 'text-slate-200';
+        div.textContent = text;
+        liveLog.appendChild(div);
+        liveLog.scrollTop = liveLog.scrollHeight;
+        return div;
+    }
+
+    function escapeText(str) {
+        return String(str || '');
+    }
+
+    const evtSource = new EventSource('/stream');
+
+    evtSource.onmessage = function (event) {
+        let data;
+        try {
+            data = JSON.parse(event.data);
+        } catch (e) {
+            return;
+        }
+
+        if (data.type === 'started') {
+            currentRunId = data.run_id;
+            liveLog.innerHTML = '';
+            appendLogLine(`Run #${data.run_id} started (${data.total} checks queued).`, 'text-slate-400');
+            progressStatus.textContent = 'Running AI platform checks...';
+            return;
+        }
+
+        if (data.type === 'step_start') {
+            const prefix = `[${data.step}/${data.total}] "${escapeText(data.keyword)}" \u2192 ${data.platform_label}...`;
+            const row = appendLogLine(`${prefix} \u23F3 running`, 'text-sky-300');
+            stepRows.set(data.step, { row, prefix });
+            progressStatus.textContent = `Checking "${data.keyword}" on ${data.platform_label}...`;
+            return;
+        }
+
+        if (data.type === 'step_status') {
+            const entry = stepRows.get(data.step);
+            if (entry) {
+                entry.row.textContent = `${entry.prefix} \u23F3 ${data.message}`;
+                entry.row.className = 'text-amber-300';
+            }
+            return;
+        }
+
+        if (data.type === 'step_done') {
+            const entry = stepRows.get(data.step);
+            let badgeText = '';
+            let colorClass = 'text-slate-300';
+
+            if (data.mentioned === true) {
+                badgeText = data.mention_position
+                    ? `\u2713 mentioned (position ${data.mention_position})`
+                    : `\u2713 mentioned`;
+                colorClass = 'text-emerald-400';
+            } else if (data.mentioned === false) {
+                badgeText = `\u2713 not mentioned`;
+                colorClass = 'text-rose-300';
+            } else {
+                const reason = data.error_message ? ` (${data.error_message})` : '';
+                badgeText = `\u26A0 no data / skipped${reason}`;
+                colorClass = 'text-amber-300';
+            }
+
+            const lineText = `[${data.step}/${data.total}] "${escapeText(data.keyword)}" \u2192 ${data.platform_label}... ${badgeText}`;
+            if (entry) {
+                entry.row.textContent = lineText;
+                entry.row.className = colorClass;
+            } else {
+                appendLogLine(lineText, colorClass);
+            }
+
+            const pct = data.total > 0 ? Math.round((data.step / data.total) * 100) : 100;
+            progressBar.style.width = `${pct}%`;
+            progressCounter.textContent = `${data.step} / ${data.total} (${pct}%)`;
+            etaLabel.textContent = `Estimated time remaining: ${formatEta(data.eta_seconds)}`;
+            return;
+        }
+
+        if (data.type === 'complete') {
+            isFinished = true;
+            evtSource.close();
+            progressBar.style.width = '100%';
+            progressStatus.textContent = 'Run complete! Redirecting to dashboard...';
+            etaLabel.textContent = 'Completed';
+            appendLogLine('\u2713 All checks complete. Opening dashboard...', 'text-emerald-400 font-semibold');
+            setTimeout(() => {
+                window.location.href = data.redirect || `/dashboard/${data.run_id}`;
+            }, 600);
+            return;
+        }
+
+        if (data.type === 'cancelled') {
+            isFinished = true;
+            evtSource.close();
+            progressStatus.textContent = 'Run cancelled. Redirecting to partial results...';
+            etaLabel.textContent = 'Cancelled';
+            appendLogLine('\u26A0 Run cancelled by user. Saving partial results...', 'text-amber-300 font-semibold');
+            setTimeout(() => {
+                window.location.href = data.redirect || `/dashboard/${data.run_id}`;
+            }, 700);
+            return;
+        }
+
+        if (data.type === 'auth_error' || data.type === 'error') {
+            isFinished = true;
+            evtSource.close();
+            progressStatus.textContent = data.message || 'An error occurred.';
+            appendLogLine(`\u2717 ${data.message || 'Error'}`, 'text-red-400 font-semibold');
+            if (data.redirect) {
+                setTimeout(() => {
+                    window.location.href = data.redirect;
+                }, 1500);
+            }
+        }
+    };
+
+    evtSource.onerror = function () {
+        if (!isFinished) {
+            progressStatus.textContent = 'Connection interrupted.';
+        }
+    };
+
+    cancelBtn.addEventListener('click', async function () {
+        if (isFinished) return;
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = 'Cancelling...';
+        progressStatus.textContent = 'Cancelling after current check finishes...';
+        if (currentRunId !== null) {
+            try {
+                await fetch(`/api/cancel/${currentRunId}`, { method: 'POST' });
+            } catch (e) {
+                // Ignore network errors while cancelling
+            }
+        } else {
+            evtSource.close();
+            window.location.href = '/';
+        }
+    });
+})();
+</script>
+{% endblock %}
