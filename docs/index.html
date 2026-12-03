@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Mention Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: { brand: { DEFAULT: '#4361ee', dark: '#3651d4', sidebar: '#1a1a2e' } }
+                }
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        <!-- Dark Sidebar -->
+        <aside class="sidebar-dark text-slate-100 w-full lg:w-64 lg:min-h-screen flex-shrink-0 flex flex-col justify-between">
+            <div>
+                <div class="px-6 py-5 border-b border-white/10 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg accent-bg flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                        &#10022;
+                    </div>
+                    <div>
+                        <button type="button" id="nav-brand-btn" class="font-semibold text-base tracking-tight text-white block text-left">
+                            AI Mention Tracker
+                        </button>
+                        <span class="text-xs text-slate-400">GEO &amp; LLM Visibility</span>
+                    </div>
+                </div>
+
+                <nav class="p-4 space-y-1.5">
+                    <button type="button" id="nav-setup-btn"
+                            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors bg-[#4361ee] text-white">
+                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        New Tracker Run
+                    </button>
+
+                    <button type="button" id="nav-dashboard-btn"
+                            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-slate-300 hover:bg-white/10 hover:text-white">
+                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                        Latest Dashboard
+                    </button>
+                </nav>
+
+                <div id="recent-runs-section" class="hidden px-4 pt-4 pb-2">
+                    <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                        Recent Runs
+                    </p>
+                    <div id="recent-runs-list" class="space-y-1 max-h-64 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-white/10 text-xs text-slate-400">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                    <span>Browser Local History</span>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Runs directly in your browser. Credentials stay in memory only and are never saved.
+                </p>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
+
+                <!-- VIEW 1: SETUP FORM -->
+                <section id="view-setup" class="max-w-4xl mx-auto">
+                    <div class="mb-8">
+                        <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                            Track Your Brand Across AI Platforms
+                        </h1>
+                        <p class="text-slate-600 mt-1.5 text-sm sm:text-base">
+                            Measure mentions, citations, and competitor share of voice across Google AI Mode, ChatGPT, Perplexity, Gemini, and Claude.
+                        </p>
+                    </div>
+
+                    <div id="form-error"
+                         class="hidden mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-800 flex items-start gap-3">
+                        <svg class="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span id="form-error-text"></span>
+                    </div>
+
+                    <form id="tracker-form" class="space-y-6" novalidate>
+                        <!-- Section A: DataForSEO Credentials -->
+                        <div class="card-surface p-6">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                                <div>
+                                    <h2 class="text-base font-semibold text-slate-900">A. DataForSEO Credentials</h2>
+                                    <p class="text-xs text-slate-500 mt-0.5">Held only in browser memory for this run &mdash; never stored in localStorage or sent anywhere else.</p>
+                                </div>
+                                <a href="https://dataforseo.com" target="_blank" rel="noopener noreferrer"
+                                   class="text-xs font-medium accent-text hover:underline inline-flex items-center gap-1">
+                                    Get your API key at dataforseo.com
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                                    </svg>
+                                </a>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="login" class="block text-sm font-medium text-slate-700 mb-1.5">
+                                        API Login <span class="text-red-500">*</span>
+                                    </label>
+                                    <input type="text" id="login" name="login" required autocomplete="username"
+                                           placeholder="your-dataforseo-login@email.com"
+                                           class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                </div>
+                                <div>
+                                    <label for="password" class="block text-sm font-medium text-slate-700 mb-1.5">
+                                        API Password <span class="text-red-500">*</span>
+                                    </label>
+                                    <input type="password" id="password" name="password" required autocomplete="current-password"
+                                           placeholder="••••••••"
+                                           class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section B: Your Brand -->
+                        <div class="card-surface p-6">
+                            <h2 class="text-base font-semibold text-slate-900 mb-1">B. Your Brand</h2>
+                            <p class="text-xs text-slate-500 mb-4">We search every AI response for both your domain and brand name.</p>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="brand_domain" class="block text-sm font-medium text-slate-700 mb-1.5">
+                                        Brand Domain <span class="text-red-500">*</span>
+                                    </label>
+                                    <input type="text" id="brand_domain" name="brand_domain" required
+                                           placeholder="example.com"
+                                           class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                </div>
+
+                                <div>
+                                    <label for="brand_name" class="block text-sm font-medium text-slate-700 mb-1.5">
+                                        Brand Name <span class="text-red-500">*</span>
+                                    </label>
+                                    <input type="text" id="brand_name" name="brand_name" required
+                                           placeholder="Your Brand"
+                                           class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                </div>
+
+                                <div>
+                                    <label for="country" class="block text-sm font-medium text-slate-700 mb-1.5">Target Country</label>
+                                    <select id="country" name="country"
+                                            class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                        <option value="India" selected>India</option>
+                                        <option value="United States">United States</option>
+                                        <option value="United Kingdom">United Kingdom</option>
+                                        <option value="Canada">Canada</option>
+                                        <option value="Australia">Australia</option>
+                                        <option value="Germany">Germany</option>
+                                        <option value="France">France</option>
+                                        <option value="Singapore">Singapore</option>
+                                        <option value="United Arab Emirates">United Arab Emirates</option>
+                                        <option value="Brazil">Brazil</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="language" class="block text-sm font-medium text-slate-700 mb-1.5">Language</label>
+                                    <select id="language" name="language"
+                                            class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]">
+                                        <option value="en" selected>English (en)</option>
+                                        <option value="hi">Hindi (hi)</option>
+                                        <option value="es">Spanish (es)</option>
+                                        <option value="fr">French (fr)</option>
+                                        <option value="de">German (de)</option>
+                                        <option value="pt">Portuguese (pt)</option>
+                                        <option value="ar">Arabic (ar)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section C: Competitor Domains -->
+                        <div class="card-surface p-6">
+                            <div class="flex items-center justify-between gap-4 mb-4">
+                                <div>
+                                    <h2 class="text-base font-semibold text-slate-900">C. Competitor Domains</h2>
+                                    <p class="text-xs text-slate-500 mt-0.5">Optional. Add competitor domains to compare share of voice.</p>
+                                </div>
+                                <button type="button" id="add-competitor-btn"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                                    + Add Competitor
+                                </button>
+                            </div>
+                            <div id="competitor-list" class="space-y-2.5"></div>
+                        </div>
+
+                        <!-- Section D: Keywords to Track -->
+                        <div class="card-surface p-6">
+                            <h2 class="text-base font-semibold text-slate-900 mb-1">D. Keywords to Track</h2>
+                            <p class="text-xs text-slate-500 mb-4">Enter one keyword or prompt per line. At least 1 keyword is required (5 API calls per keyword).</p>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="high_volume_keywords" class="block text-sm font-medium text-slate-700 mb-1.5">High-Volume Keywords</label>
+                                    <textarea id="high_volume_keywords" name="high_volume_keywords" rows="5"
+                                              placeholder="digital marketing course"
+                                              class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]"></textarea>
+                                </div>
+                                <div>
+                                    <label for="brand_keywords" class="block text-sm font-medium text-slate-700 mb-1.5">Brand / Niche Keywords</label>
+                                    <textarea id="brand_keywords" name="brand_keywords" rows="5"
+                                              placeholder="your brand name"
+                                              class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30 focus:border-[#4361ee]"></textarea>
+                                </div>
+                            </div>
+
+                            <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+                                <span id="keyword-count-label">0 unique keywords &rarr; 0 API checks</span>
+                                <span>Platforms: Google AI Mode, ChatGPT, Perplexity, Gemini, Claude</span>
+                            </div>
+                        </div>
+
+                        <!-- Section E: Submit -->
+                        <div class="pt-1">
+                            <button type="submit" id="submit-btn"
+                                    class="w-full accent-bg text-white font-semibold py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all flex items-center justify-center gap-2.5 text-base disabled:opacity-60 disabled:cursor-not-allowed">
+                                <span id="submit-spinner" class="hidden w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                                <span id="submit-label">Run AI Mention Tracker</span>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                <!-- VIEW 2: PROGRESS SCREEN -->
+                <section id="view-running" class="hidden max-w-4xl mx-auto space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div>
+                            <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider accent-text mb-1">
+                                <span class="w-2 h-2 rounded-full bg-[#4361ee] animate-ping"></span>
+                                Live Tracking Run
+                            </span>
+                            <h1 id="running-title" class="text-2xl font-bold text-slate-900"></h1>
+                            <p id="running-subtitle" class="text-sm text-slate-500 mt-1"></p>
+                        </div>
+
+                        <button id="cancel-btn" type="button"
+                                class="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors self-start sm:self-auto">
+                            Cancel Run
+                        </button>
+                    </div>
+
+                    <div class="card-surface p-6 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span id="progress-status" class="font-medium text-slate-800">Preparing API calls...</span>
+                            <span id="progress-counter" class="font-semibold accent-text">0 / 0 (0%)</span>
+                        </div>
+                        <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div id="progress-bar" class="h-full accent-bg rounded-full transition-all duration-300" style="width: 0%;"></div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                            <span id="eta-label">Estimated time remaining: calculating...</span>
+                            <span>Each platform call typically takes 5&ndash;60 seconds</span>
+                        </div>
+                    </div>
+
+                    <div class="card-surface overflow-hidden">
+                        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                            <h2 class="text-sm font-semibold text-slate-800">Live Activity Log</h2>
+                            <span class="text-xs text-slate-500">Direct DataForSEO API calls</span>
+                        </div>
+                        <div id="live-log"
+                             class="log-scroll bg-slate-900 text-slate-100 font-mono text-xs sm:text-sm p-5 h-96 overflow-y-auto space-y-2 leading-relaxed">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 3: DASHBOARD -->
+                <section id="view-dashboard" class="hidden space-y-6">
+                    <div class="card-surface p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <h1 id="dash-brand-name" class="text-2xl font-bold text-slate-900 tracking-tight"></h1>
+                                <span id="dash-brand-domain" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#4361ee]/10 text-[#4361ee]"></span>
+                                <span id="dash-locale" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600"></span>
+                            </div>
+                            <p id="dash-run-meta" class="text-sm text-slate-500 mt-1"></p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            <select id="run-selector" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4361ee]/30"></select>
+                            <button type="button" id="run-again-btn"
+                                    class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                                Run Again
+                            </button>
+                            <button type="button" id="download-report-btn"
+                                    class="inline-flex items-center gap-2 rounded-lg accent-bg px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                                </svg>
+                                Download Report
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KPI Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                        <div class="card-surface p-5">
+                            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Keywords Tracked</p>
+                            <p id="kpi-keywords" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+                            <p id="kpi-checks" class="text-xs text-slate-500 mt-1"></p>
+                        </div>
+                        <div class="card-surface p-5">
+                            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Brand Mentions</p>
+                            <p id="kpi-mentions" class="text-3xl font-bold text-emerald-600 mt-1">0</p>
+                            <p id="kpi-mentions-sub" class="text-xs text-slate-500 mt-1"></p>
+                        </div>
+                        <div class="card-surface p-5">
+                            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Mention Rate</p>
+                            <p id="kpi-rate" class="text-3xl font-bold accent-text mt-1">0%</p>
+                            <p class="text-xs text-slate-500 mt-1">Across 5 AI platforms</p>
+                        </div>
+                        <div class="card-surface p-5">
+                            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Top Competitor</p>
+                            <p id="kpi-top-comp" class="text-xl font-bold text-slate-900 mt-1 truncate"></p>
+                            <p id="kpi-top-comp-sub" class="text-xs text-slate-500 mt-1"></p>
+                        </div>
+                    </div>
+
+                    <!-- Chart 1: Mention Heatmap -->
+                    <div class="card-surface p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                            <div>
+                                <h2 class="text-lg font-semibold text-slate-900">1. Mention Heatmap (Keyword &times; Platform)</h2>
+                                <p class="text-xs text-slate-500 mt-0.5">Shows whether your brand was mentioned and its first line position in each response.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3 text-xs">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span> Mentioned</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500 inline-block"></span> Not Mentioned</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-300 inline-block"></span> Error / No Data</span>
+                            </div>
+                        </div>
+                        <div id="heatmap-container" class="overflow-x-auto"></div>
+                    </div>
+
+                    <!-- Charts 2 & 3 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="card-surface p-6 flex flex-col">
+                            <h2 class="text-lg font-semibold text-slate-900">2. Competitor Share of Voice</h2>
+                            <p class="text-xs text-slate-500 mt-0.5 mb-4">Total AI responses mentioning each domain across all checks.</p>
+                            <div id="sov-wrapper" class="relative flex-1 min-h-[280px]"></div>
+                        </div>
+
+                        <div class="card-surface p-6 flex flex-col">
+                            <h2 class="text-lg font-semibold text-slate-900">3. Platform Breakdown</h2>
+                            <p id="platform-subtitle" class="text-xs text-slate-500 mt-0.5 mb-4"></p>
+                            <div id="platform-wrapper" class="relative flex-1 min-h-[280px]"></div>
+                        </div>
+                    </div>
+
+                    <!-- Charts 4 & 5 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="card-surface p-6 flex flex-col">
+                            <h2 class="text-lg font-semibold text-slate-900">4. Trend Over Time</h2>
+                            <p class="text-xs text-slate-500 mt-0.5 mb-4">Historical total mention counts across saved runs.</p>
+                            <div id="trend-wrapper" class="relative flex-1 min-h-[280px]"></div>
+                        </div>
+
+                        <div class="card-surface p-6 flex flex-col">
+                            <h2 class="text-lg font-semibold text-slate-900">5. Top Mentioned Domains</h2>
+                            <p class="text-xs text-slate-500 mt-0.5 mb-4">Most frequently cited or mentioned domains across all collected AI responses.</p>
+                            <div id="top-domains-wrapper" class="relative flex-1 min-h-[280px]"></div>
+                        </div>
+                    </div>
+
+                    <!-- Full AI Responses Accordion -->
+                    <div class="card-surface p-6">
+                        <div class="mb-4">
+                            <h2 class="text-lg font-semibold text-slate-900">Full AI Responses</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">Click any keyword row to inspect full responses. Occurrences of your brand name or domain are highlighted in yellow.</p>
+                        </div>
+                        <div id="responses-accordion" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden"></div>
+                    </div>
+
+                    <!-- Sources Being Cited -->
+                    <div class="card-surface p-6">
+                        <div class="mb-4">
+                            <h2 class="text-lg font-semibold text-slate-900">Sources Being Cited</h2>
+                            <p id="sources-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+                        </div>
+                        <div id="sources-container" class="overflow-x-auto"></div>
+                    </div>
+                </section>
+
+            </main>
+
+            <footer class="border-t border-slate-200 bg-white px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+                <span>AI Mention Tracker &mdash; Powered by DataForSEO AI Optimization &amp; SERP AI Mode APIs</span>
+                <span>Platforms: Google AI Mode &middot; ChatGPT &middot; Perplexity &middot; Gemini &middot; Claude</span>
+            </footer>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

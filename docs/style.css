@@ -1,0 +1,60 @@
+/* Custom styles for AI Mention Tracker (GitHub Pages edition) */
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.sidebar-dark {
+    background-color: #1a1a2e;
+}
+
+.accent-bg {
+    background-color: #4361ee;
+}
+
+.accent-bg:hover {
+    background-color: #3651d4;
+}
+
+.accent-text {
+    color: #4361ee;
+}
+
+.card-surface {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.06);
+}
+
+.skeleton-shimmer {
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+}
+
+@keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.log-scroll::-webkit-scrollbar {
+    width: 8px;
+}
+
+.log-scroll::-webkit-scrollbar-track {
+    background: #0f172a;
+}
+
+.log-scroll::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 4px;
+}
+
+mark.brand-highlight {
+    background-color: #fef08a;
+    color: #0f172a;
+    padding: 0 2px;
+    border-radius: 2px;
+    font-weight: 600;
+}

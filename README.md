@@ -8,7 +8,14 @@ A self-contained, cross-platform web application to track brand mentions, cited 
 - **Gemini** (`ai_optimization/gemini/llm_responses/live` — `gemini-2.0-flash`)
 - **Claude** (`ai_optimization/claude/llm_responses/live` — `claude-haiku-4-5`)
 
-Everything runs in your browser: fill out the setup form, watch real-time progress via Server-Sent Events (SSE), explore interactive Chart.js analytics, and download a standalone HTML report.
+Everything runs in your browser: fill out the setup form, watch real-time progress, explore interactive Chart.js analytics, and download a standalone HTML report.
+
+## Live Web App (GitHub Pages)
+
+Use it directly in your browser without installing anything:
+**https://sabeehasghar-cmd.github.io/ai-mention-tracker/**
+
+> The `docs/` directory hosts a pure browser edition that calls DataForSEO directly via CORS and stores run history in your browser's `localStorage` (credentials stay in memory only).
 
 ## Requirements
 
